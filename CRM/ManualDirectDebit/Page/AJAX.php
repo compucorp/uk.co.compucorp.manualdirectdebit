@@ -12,6 +12,8 @@ class CRM_ManualDirectDebit_Page_AJAX {
    * @return string
    */
   public static function getInstructionTransactionsList() {
+    CRM_ManualDirectDebit_Common_Permission::assertCanManageBatchesForAjax();
+
     $sortMapper = [
       0 => '',
       1 => 'id',
@@ -141,6 +143,8 @@ class CRM_ManualDirectDebit_Page_AJAX {
    * Callback to perform action on batch records.
    */
   public static function bulkAssignRemove() {
+    CRM_ManualDirectDebit_Common_Permission::assertCanManageBatchesForAjax();
+
     $mandatesIDs = CRM_Utils_Request::retrieveValue('ID', 'Memo');
     $entityID = CRM_Utils_Request::retrieveValue('entityID', 'String');
     $actions = CRM_Utils_Request::retrieveValue('actions', 'String');
@@ -191,6 +195,8 @@ class CRM_ManualDirectDebit_Page_AJAX {
    * Callback to perform action on batch records.
    */
   public static function assignRemove() {
+    CRM_ManualDirectDebit_Common_Permission::assertCanManageBatchesForAjax();
+
     $op = CRM_Utils_Request::retrieveValue('op', 'String');
     $recordBAO = CRM_Utils_Request::retrieveValue('recordBAO', 'String');
 
@@ -206,16 +212,20 @@ class CRM_ManualDirectDebit_Page_AJAX {
     $methods = [
       'assign' => 'create',
       'remove' => 'del',
-      'discard' => 'create',
+      // CRM_Batch_BAO_Batch::create() is deprecated in favour of writeRecord().
+      'discard' => 'writeRecord',
+    ];
+
+    // Only these BAO classes may be changed through this endpoint, and
+    // each operation is tied to the one class it is meant for.
+    $allowedBAOs = [
+      'assign' => 'CRM_Batch_BAO_EntityBatch',
+      'remove' => 'CRM_Batch_BAO_EntityBatch',
+      'discard' => 'CRM_Batch_BAO_Batch',
     ];
 
     $response = ['status' => 'record-updated-fail'];
-    // first munge and clean the recordBAO and get rid of any non alpha numeric characters
-    $recordBAO = CRM_Utils_String::munge($recordBAO);
-    $recordClass = explode('_', $recordBAO);
-    // make sure recordClass is in the CRM namespace and
-    // at least 3 levels deep
-    if ($recordClass[0] == 'CRM' && count($recordClass) >= 3) {
+    if (isset($allowedBAOs[$op]) && $recordBAO === $allowedBAOs[$op]) {
       foreach ($records as $recordID) {
         $params = [];
         switch ($op) {
@@ -260,6 +270,8 @@ class CRM_ManualDirectDebit_Page_AJAX {
    * Exports batch items to csv.
    */
   public static function export() {
+    CRM_ManualDirectDebit_Common_Permission::assertCanManageBatchesForAjax();
+
     $id = CRM_Utils_Request::retrieveValue('id', 'String');
     $batch = new BatchHandler($id);
     $batch->createExportFile();

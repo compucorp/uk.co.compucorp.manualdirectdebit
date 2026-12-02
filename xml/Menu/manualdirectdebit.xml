@@ -12,27 +12,32 @@
     <path>civicrm/direct_debit/batch-transaction</path>
     <title>Accounting Batch</title>
     <page_callback>CRM_ManualDirectDebit_Page_BatchTransaction</page_callback>
+    <access_arguments>can manage direct debit batches;administer ManualDirectDebit;administer CiviCRM</access_arguments>
   </item>
   <item>
     <path>civicrm/direct_debit/batch</path>
     <title>New batch</title>
     <page_callback>CRM_ManualDirectDebit_Form_Batch</page_callback>
+    <access_arguments>can manage direct debit batches;administer ManualDirectDebit;administer CiviCRM</access_arguments>
   </item>
   <item>
     <path>civicrm/direct_debit/batch-list</path>
     <title>Batch List</title>
     <page_callback>CRM_ManualDirectDebit_Page_BatchList</page_callback>
+    <access_arguments>can manage direct debit batches;administer ManualDirectDebit;administer CiviCRM</access_arguments>
   </item>
   <item>
     <path>civicrm/direct_debit/batch/export</path>
     <title>Accounting Batch Export</title>
     <page_callback>CRM_ManualDirectDebit_Page_AJAX::export</page_callback>
+    <access_arguments>can manage direct debit batches;administer ManualDirectDebit;administer CiviCRM</access_arguments>
     <weight>610</weight>
   </item>
   <item>
     <path>civicrm/direct_debit/batch/submit</path>
     <page_callback>CRM_ManualDirectDebit_Page_BatchSubmissionQueue</page_callback>
     <title>Batch Submission Queue</title>
+    <access_arguments>can manage direct debit batches;administer ManualDirectDebit;administer CiviCRM</access_arguments>
   </item>
   <item>
     <path>civicrm/direct_debit/mandate/create</path>
