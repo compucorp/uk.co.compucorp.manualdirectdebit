@@ -62,7 +62,6 @@
         </div>
         <div class="crm-manual-direct-debit-form-hidden-elements">
           {$form.contribution_id.html}
-          {$form.contact_id.html}
         </div>
         <div class="crm-submit-buttons">{include file="CRM/common/formButtons.tpl" location="bottom"}</div>
         <div class="clear"></div>
