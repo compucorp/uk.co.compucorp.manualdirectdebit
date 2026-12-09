@@ -61,8 +61,43 @@ class CRM_ManualDirectDebit_Hook_BuildForm_Payment {
       return;
     }
 
+    if (!$this->canAccessContactMandates($contactID)) {
+      return;
+    }
+
     $this->addMandateSelectionField();
     $this->addJSCreateMandateEventHandler();
+  }
+
+  /**
+   * Checks the current user may see the given contact's mandates.
+   *
+   * The payment form is public, and the mandate list shows bank account
+   * numbers, so it is only shown to:
+   * - the contact themselves, logged in or with a valid checksum, and
+   * - staff who can view the contact and record payments on the back-office
+   *   contribution, membership or participant forms that load this form.
+   *
+   * @param int $contactID
+   *
+   * @return bool
+   */
+  private function canAccessContactMandates(int $contactID): bool {
+    if ((int) CRM_Core_Session::getLoggedInContactID() === $contactID) {
+      return TRUE;
+    }
+
+    $checksum = CRM_Utils_Request::retrieve('cs', 'String');
+    if (!empty($checksum) && CRM_Contact_BAO_Contact_Utils::validChecksum($contactID, $checksum)) {
+      return TRUE;
+    }
+
+    $canRecordPayments = CRM_Core_Permission::check([
+      ['edit contributions', 'edit memberships', 'edit event participants'],
+    ]);
+
+    return $canRecordPayments
+      && CRM_Contact_BAO_Contact_Permission::allow($contactID, CRM_Core_Permission::VIEW);
   }
 
   /**
