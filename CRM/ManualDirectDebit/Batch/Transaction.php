@@ -15,6 +15,29 @@ class CRM_ManualDirectDebit_Batch_Transaction {
   const DD_MANDATE_TABLE = 'civicrm_value_dd_mandate';
 
   /**
+   * Tables whose records can be added to a Direct Debit batch.
+   *
+   * @var string[]
+   */
+  const ENTITY_TABLES = [self::DD_MANDATE_TABLE, 'civicrm_contribution'];
+
+  /**
+   * Columns, by their select alias, that rows can be sorted by.
+   *
+   * @var string[]
+   */
+  const SORTABLE_COLUMNS = [
+    'id',
+    'name',
+    'sort_code',
+    'account_number',
+    'amount',
+    'reference_number',
+    'transaction_type',
+    'receive_date',
+  ];
+
+  /**
    * Batch ID
    *
    * @var int
@@ -89,13 +112,22 @@ class CRM_ManualDirectDebit_Batch_Transaction {
    *    Batch ID not presents in civicrm_entity_batch table.
    */
   public function __construct($batchID, $params, $columnHeader = [], $returnValues = [], $notPresent = FALSE) {
-    $this->batchID = $batchID;
+    // The batch ID, entity table and sort are put into the SQL as they are,
+    // so only accept values of the expected form.
+    $this->batchID = CRM_Utils_Type::validate($batchID, 'Positive', FALSE);
+    if (empty($this->batchID)) {
+      throw new CRM_Core_Exception('Invalid batch ID');
+    }
     $this->notPresent = $notPresent;
     $this->params = $params;
 
     if (empty($this->params['entityTable'])) {
       $this->params['entityTable'] = self::DD_MANDATE_TABLE;
     }
+    if (!in_array($this->params['entityTable'], self::ENTITY_TABLES, TRUE)) {
+      throw new CRM_Core_Exception('Invalid entity table');
+    }
+    $this->params['sortBy'] = $this->getValidSort($this->params['sortBy'] ?? NULL);
 
     $this->setSearchableFields();
 
@@ -686,6 +718,29 @@ class CRM_ManualDirectDebit_Batch_Transaction {
     $dao = CRM_Core_DAO::executeQuery($query);
 
     return $dao->N;
+  }
+
+  /**
+   * Returns the sort if it is a sortable column and a direction, else NULL.
+   *
+   * @param string|null $sortBy
+   *   For example "name desc".
+   *
+   * @return string|null
+   */
+  private function getValidSort($sortBy) {
+    if (empty($sortBy) || !is_string($sortBy)) {
+      return NULL;
+    }
+
+    $parts = explode(' ', trim($sortBy));
+    $column = $parts[0];
+    $direction = CRM_Utils_Type::validate($parts[1] ?? 'asc', 'MysqlOrderByDirection', FALSE);
+    if (count($parts) > 2 || !in_array($column, self::SORTABLE_COLUMNS, TRUE) || empty($direction)) {
+      return NULL;
+    }
+
+    return $column . ' ' . $direction;
   }
 
   /**

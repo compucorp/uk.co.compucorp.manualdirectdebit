@@ -30,8 +30,8 @@ class CRM_ManualDirectDebit_Page_AJAX {
     $offset = CRM_Utils_Request::retrieveValue('iDisplayStart', 'Integer', 0);
     $rowCount = CRM_Utils_Request::retrieveValue('iDisplayLength', 'Integer', 25);
     $context = CRM_Utils_Request::retrieveValue('context', 'String', NULL);
-    $entityID = CRM_Utils_Request::retrieveValue('entityID', 'String', NULL);
-    $entityTable = CRM_Utils_Request::retrieveValue('entityTable', 'String', NULL);
+    $entityID = CRM_Utils_Request::retrieveValue('entityID', 'Positive', NULL, TRUE);
+    $entityTable = self::getEntityTable(CRM_Utils_Request::retrieveValue('entityTable', 'String', NULL));
     $notPresent = CRM_Utils_Request::retrieveValue('notPresent', 'String', NULL);
 
     $batch = (new BatchHandler($entityID));
@@ -40,7 +40,11 @@ class CRM_ManualDirectDebit_Page_AJAX {
     }
 
     $sort = CRM_Utils_Array::value(CRM_Utils_Request::retrieveValue('iSortCol_0', 'Integer', NULL), $sortMapper);
-    $sortOrder = CRM_Utils_Request::retrieveValue('sSortDir_0', 'String', 'asc');
+    $sortOrder = CRM_Utils_Type::validate(
+      CRM_Utils_Request::retrieveValue('sSortDir_0', 'String', 'asc'),
+      'MysqlOrderByDirection',
+      FALSE
+    ) ?: 'asc';
 
     $params = $_POST;
 
@@ -56,7 +60,7 @@ class CRM_ManualDirectDebit_Page_AJAX {
     $params['rowCount'] = $params['rp'];
     $params['sort'] = CRM_Utils_Array::value('sortBy', $params);
     $params['total'] = 0;
-    $params['entityTable'] = $entityTable ?: 'civicrm_value_dd_mandate';
+    $params['entityTable'] = $entityTable;
 
     $batchTransaction = new CRM_ManualDirectDebit_Batch_Transaction($entityID, $params, [], [], $notPresent);
     $batchTransaction->addReturnValues(['id' => $params['entityTable'] . '.id as id']);
@@ -145,17 +149,19 @@ class CRM_ManualDirectDebit_Page_AJAX {
   public static function bulkAssignRemove() {
     CRM_ManualDirectDebit_Common_Permission::assertCanManageBatchesForAjax();
 
-    $mandatesIDs = CRM_Utils_Request::retrieveValue('ID', 'Memo');
-    $entityID = CRM_Utils_Request::retrieveValue('entityID', 'String');
+    $mandatesIDs = (array) CRM_Utils_Request::retrieveValue('ID', 'Memo', []);
+    $entityID = CRM_Utils_Request::retrieveValue('entityID', 'Positive', NULL, TRUE);
     $actions = CRM_Utils_Request::retrieveValue('actions', 'String');
-    $entityTable = CRM_Utils_Request::retrieveValue('entityTable', 'String', NULL);
+    $entityTable = self::getEntityTable(CRM_Utils_Request::retrieveValue('entityTable', 'String', NULL));
 
     foreach ($mandatesIDs as $key => $value) {
       if ((substr($value, 0, 7) == "mark_x_" && $actions == 'Assign') || (substr($value, 0, 7) == "mark_y_" && $actions == 'Remove')) {
         $mandates = explode("_", $value);
         $mandatesIDs[$key] = $mandates[2];
       }
+      $mandatesIDs[$key] = CRM_Utils_Type::validate($mandatesIDs[$key], 'Positive', FALSE);
     }
+    $mandatesIDs = array_filter($mandatesIDs);
 
     foreach ($mandatesIDs as $key => $value) {
 
@@ -177,7 +183,7 @@ class CRM_ManualDirectDebit_Page_AJAX {
             ->execute()
             ->first();
           if ($record['id']) {
-            $updated = CRM_Batch_BAO_EntityBatch::del(['id' => $record['id']]);
+            $updated = CRM_Batch_BAO_EntityBatch::deleteRecord(['id' => $record['id']]);
           }
         }
       }
@@ -272,9 +278,30 @@ class CRM_ManualDirectDebit_Page_AJAX {
   public static function export() {
     CRM_ManualDirectDebit_Common_Permission::assertCanManageBatchesForAjax();
 
-    $id = CRM_Utils_Request::retrieveValue('id', 'String');
+    $id = CRM_Utils_Request::retrieveValue('id', 'Positive', NULL, TRUE);
     $batch = new BatchHandler($id);
     $batch->createExportFile();
+  }
+
+  /**
+   * Gets the batch entity table from the request, if it is one we support.
+   *
+   * @param string|null $entityTable
+   *
+   * @return string
+   *
+   * @throws CRM_Core_Exception
+   */
+  private static function getEntityTable($entityTable) {
+    if (empty($entityTable)) {
+      return CRM_ManualDirectDebit_Batch_Transaction::DD_MANDATE_TABLE;
+    }
+
+    if (!in_array($entityTable, CRM_ManualDirectDebit_Batch_Transaction::ENTITY_TABLES, TRUE)) {
+      throw new CRM_Core_Exception('Invalid entity table');
+    }
+
+    return $entityTable;
   }
 
 }

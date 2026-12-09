@@ -26,7 +26,7 @@ class CRM_ManualDirectDebit_Page_BatchTransaction extends CRM_Core_Page_Basic {
     $action = CRM_Utils_Request::retrieve('action', 'String', $this, FALSE, 'browse');
 
     if ($action == CRM_Core_Action::VIEW) {
-      $batchID = CRM_Utils_Request::retrieve('bid', 'Positive') ?: CRM_Utils_Array::value('batch_id', $_POST);
+      $batchID = CRM_Utils_Request::retrieve('bid', 'Positive') ?: CRM_Utils_Request::retrieveValue('batch_id', 'Positive', NULL, TRUE, 'POST');
       $batchTypes = CRM_Core_OptionGroup::values('batch_type', FALSE, FALSE, FALSE, NULL, 'name');
       $param = ['id' => $batchID, 'context' => ''];
       $batch = CRM_ManualDirectDebit_Page_BatchTableListHandler::generateRows($param);

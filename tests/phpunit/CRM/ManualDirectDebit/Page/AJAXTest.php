@@ -1,6 +1,9 @@
 <?php
 
 use CRM_ManualDirectDebit_Test_Fabricator_Batch as BatchFabricator;
+use CRM_ManualDirectDebit_Test_Fabricator_Mandate as MandateFabricator;
+use CRM_ManualDirectDebit_Test_Fabricator_OriginatorNumber as OriginatorNumberFabricator;
+use CRM_ManualDirectDebit_Test_Fabricator_Setting as SettingFabricator;
 
 require_once __DIR__ . '/../../../BaseHeadlessTest.php';
 
@@ -21,6 +24,20 @@ class CRM_ManualDirectDebit_Page_AJAXTest extends BaseHeadlessTest {
   public function setUp(): void {
     parent::setUp();
     $this->originalRequest = $_REQUEST;
+    $this->clearMandateContributionConnectorProperties();
+  }
+
+  /**
+   * Clears what the mandate contribution connector kept from earlier tests.
+   *
+   * It is a singleton, so a contribution set up by an earlier test would
+   * otherwise be linked to the mandates created here.
+   */
+  private function clearMandateContributionConnectorProperties() {
+    $connector = CRM_ManualDirectDebit_Hook_MandateContributionConnector::getInstance();
+    $method = (new ReflectionClass($connector))->getMethod('refreshProperties');
+    $method->setAccessible(TRUE);
+    $method->invoke($connector);
   }
 
   public function tearDown(): void {
@@ -116,6 +133,245 @@ class CRM_ManualDirectDebit_Page_AJAXTest extends BaseHeadlessTest {
       ['assign', 'CRM_Batch_BAO_Batch'],
       ['remove', 'CRM_Contact_BAO_Contact'],
     ];
+  }
+
+  /**
+   * The mandate list still sorts by a column in either direction.
+   *
+   * @dataProvider sortDirectionProvider
+   */
+  public function testInstructionListSortsByColumn($direction) {
+    $this->setPermissions(['access CiviCRM', 'can manage direct debit batches']);
+    $batch = $this->fabricateInstructionsBatch();
+
+    $output = $this->getInstructionList([
+      'entityID' => $batch['id'],
+      'iSortCol_0' => 2,
+      'sSortDir_0' => $direction,
+    ]);
+
+    $this->assertArrayHasKey('aaData', $output);
+  }
+
+  /**
+   * @return array
+   */
+  public function sortDirectionProvider() {
+    return [['asc'], ['desc'], ['DESC']];
+  }
+
+  /**
+   * The mandate list is ordered by the requested column and direction.
+   */
+  public function testInstructionListOrdersRowsByRequestedSort() {
+    $this->setPermissions(['access CiviCRM', 'can manage direct debit batches']);
+    SettingFabricator::fabricate();
+    // Both mandates share one originator number: the fabricator would
+    // otherwise try to create the same option value twice.
+    $originatorNumber = OriginatorNumberFabricator::fabricate()['values'][0]['value'];
+    MandateFabricator::fabricate([
+      'account_holder_name' => 'Aaron Sorttest',
+      'originator_number' => $originatorNumber,
+    ]);
+    MandateFabricator::fabricate([
+      'account_holder_name' => 'Zoe Sorttest',
+      'originator_number' => $originatorNumber,
+    ]);
+    $batch = $this->fabricateInstructionsBatch();
+
+    foreach (['asc' => TRUE, 'desc' => FALSE] as $direction => $aaronFirst) {
+      $_REQUEST = $_POST = [
+        'return' => 1,
+        'entityID' => $batch['id'],
+        'entityTable' => CRM_ManualDirectDebit_Batch_Transaction::DD_MANDATE_TABLE,
+        'notPresent' => 1,
+        'iSortCol_0' => 2,
+        'sSortDir_0' => $direction,
+      ];
+      $json = CRM_ManualDirectDebit_Page_AJAX::getInstructionTransactionsList();
+
+      $aaron = strpos($json, 'Aaron Sorttest');
+      $zoe = strpos($json, 'Zoe Sorttest');
+      $this->assertNotFalse($aaron, $json);
+      $this->assertNotFalse($zoe, $json);
+      $this->assertSame($aaronFirst, $aaron < $zoe, "Sorted $direction: $json");
+    }
+  }
+
+  /**
+   * The payments batch list still sorts by receive date.
+   */
+  public function testPaymentsListSortsByReceiveDate() {
+    $this->setPermissions(['access CiviCRM', 'can manage direct debit batches']);
+    $batch = $this->fabricateBatch(CRM_ManualDirectDebit_Batch_BatchHandler::BATCH_TYPE_PAYMENTS);
+
+    $output = $this->getInstructionList([
+      'entityID' => $batch['id'],
+      'entityTable' => 'civicrm_contribution',
+      // Column 8 is the receive date, which only payments batches have.
+      'iSortCol_0' => 8,
+      'sSortDir_0' => 'desc',
+    ]);
+
+    $this->assertArrayHasKey('aaData', $output);
+  }
+
+  /**
+   * Bulk assign and remove still add and take mandates off a batch.
+   *
+   * Record IDs that are not positive integers are skipped.
+   */
+  public function testBulkAssignRemoveAddsAndRemovesMandates() {
+    $this->setPermissions(['access CiviCRM', 'can manage direct debit batches']);
+    $mandate = MandateFabricator::fabricate();
+    $batch = $this->fabricateInstructionsBatch();
+    $request = [
+      'entityID' => $batch['id'],
+      'entityTable' => CRM_ManualDirectDebit_Batch_Transaction::DD_MANDATE_TABLE,
+    ];
+
+    $output = $this->callAjax('bulkAssignRemove', $request + [
+      'actions' => 'Assign',
+      'ID' => ['mark_x_' . $mandate['id'], 'mark_x_1 OR 1=1'],
+    ]);
+    $this->assertEquals('record-updated-success', $output['status']);
+    $this->assertEquals(1, $this->countBatchEntries($batch['id']));
+
+    $output = $this->callAjax('bulkAssignRemove', $request + [
+      'actions' => 'Remove',
+      'ID' => ['mark_y_' . $mandate['id']],
+    ]);
+    $this->assertEquals('record-updated-success', $output['status']);
+    $this->assertEquals(0, $this->countBatchEntries($batch['id']));
+  }
+
+  /**
+   * Export refuses a batch ID that is not a positive integer.
+   */
+  public function testExportRejectsNonNumericBatchId() {
+    $this->setPermissions(['access CiviCRM', 'can manage direct debit batches']);
+    $batch = $this->fabricateInstructionsBatch();
+
+    $this->expectException(CRM_Core_Exception::class);
+
+    $this->callAjax('export', ['id' => $batch['id'] . ' OR 1=1']);
+  }
+
+  /**
+   * A sort direction that is not asc or desc is not put into the SQL.
+   *
+   * Before the fix this subquery on a missing table made the query fail.
+   */
+  public function testInstructionListIgnoresInvalidSortDirection() {
+    $this->setPermissions(['access CiviCRM', 'can manage direct debit batches']);
+    $batch = $this->fabricateInstructionsBatch();
+
+    $output = $this->getInstructionList([
+      'entityID' => $batch['id'],
+      'iSortCol_0' => 2,
+      'sSortDir_0' => 'asc, (SELECT 1 FROM civicrm_no_such_table)',
+    ]);
+
+    $this->assertArrayHasKey('aaData', $output);
+  }
+
+  /**
+   * A batch ID that is not a positive integer is refused.
+   */
+  public function testInstructionListRejectsNonNumericBatchId() {
+    $this->setPermissions(['access CiviCRM', 'can manage direct debit batches']);
+    $batch = $this->fabricateInstructionsBatch();
+
+    $this->expectException(CRM_Core_Exception::class);
+
+    $this->getInstructionList(['entityID' => $batch['id'] . ' OR 1=1']);
+  }
+
+  /**
+   * An entity table other than the mandate or contribution table is refused.
+   *
+   * @dataProvider ajaxMethodsWithEntityTableProvider
+   */
+  public function testRejectsUnknownEntityTable($method) {
+    $this->setPermissions(['access CiviCRM', 'can manage direct debit batches']);
+    $batch = $this->fabricateInstructionsBatch();
+
+    $this->expectException(CRM_Core_Exception::class);
+
+    $this->callAjax($method, [
+      'entityID' => $batch['id'],
+      'entityTable' => "civicrm_contribution' OR '1'='1",
+      'actions' => 'Assign',
+      'ID' => ['mark_x_1'],
+    ]);
+  }
+
+  /**
+   * @return array
+   */
+  public function ajaxMethodsWithEntityTableProvider() {
+    return [['getInstructionTransactionsList'], ['bulkAssignRemove']];
+  }
+
+  /**
+   * Creates an open Direct Debit instructions batch.
+   *
+   * @return array
+   */
+  private function fabricateInstructionsBatch() {
+    return $this->fabricateBatch(CRM_ManualDirectDebit_Batch_BatchHandler::BATCH_TYPE_INSTRUCTIONS);
+  }
+
+  /**
+   * Creates an open Direct Debit batch of a type.
+   *
+   * @param string $batchTypeName
+   *
+   * @return array
+   */
+  private function fabricateBatch($batchTypeName) {
+    return BatchFabricator::fabricate([
+      'name' => 'Direct_Debit_Batch_' . $batchTypeName,
+      'type_id' => civicrm_api3('OptionValue', 'getvalue', [
+        'return' => 'value',
+        'option_group_id' => 'batch_type',
+        'name' => $batchTypeName,
+      ]),
+    ]);
+  }
+
+  /**
+   * Counts the mandates on a batch.
+   *
+   * @param int $batchId
+   *
+   * @return int
+   */
+  private function countBatchEntries($batchId) {
+    return (int) CRM_Core_DAO::singleValueQuery(
+      'SELECT COUNT(*) FROM civicrm_entity_batch WHERE batch_id = %1 AND entity_table = %2',
+      [
+        1 => [$batchId, 'Integer'],
+        2 => [CRM_ManualDirectDebit_Batch_Transaction::DD_MANDATE_TABLE, 'String'],
+      ]
+    );
+  }
+
+  /**
+   * Gets the mandate list for a batch, as the batch screen requests it.
+   *
+   * @param array $request
+   *
+   * @return array
+   */
+  private function getInstructionList(array $request) {
+    $_REQUEST = $_POST = $request + [
+      'return' => 1,
+      'entityTable' => CRM_ManualDirectDebit_Batch_Transaction::DD_MANDATE_TABLE,
+      'notPresent' => 1,
+    ];
+
+    return json_decode(CRM_ManualDirectDebit_Page_AJAX::getInstructionTransactionsList(), TRUE);
   }
 
   /**

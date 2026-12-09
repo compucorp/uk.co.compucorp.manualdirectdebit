@@ -38,7 +38,7 @@ class CRM_ManualDirectDebit_Form_BatchTransaction extends CRM_Contribute_Form_Se
    * PreProcess function.
    */
   public function preProcess() {
-    $this->batchID = CRM_Utils_Request::retrieve('bid', 'Positive') ? CRM_Utils_Request::retrieve('bid', 'Positive') : CRM_Utils_Array::value('batch_id', $_POST);
+    $this->batchID = CRM_Utils_Request::retrieve('bid', 'Positive') ?: CRM_Utils_Request::retrieveValue('batch_id', 'Positive', NULL, FALSE, 'POST');
     $this->assign('entityID', $this->batchID);
     if (isset($this->batchID)) {
       $batch = new BatchHandler($this->batchID);
