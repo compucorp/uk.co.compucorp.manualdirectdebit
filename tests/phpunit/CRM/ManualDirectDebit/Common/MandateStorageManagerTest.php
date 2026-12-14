@@ -36,7 +36,7 @@ class CRM_ManualDirectDebit_Common_MandateStorageManagerTest extends BaseHeadles
    * setUp test
    * @throws CRM_Core_Exception
    */
-  public function setUp() {
+  public function setUp(): void {
     $this->contact = ContactFabricator::fabricate();
     $this->originatorNumber = OriginatorNumberFabricator::fabricate()['values'][0]['value'];
     $now = new DateTime();

@@ -34,7 +34,7 @@ class CRM_ManualDirectDebit_Form_PrintMergeDocumentTest extends BaseHeadlessTest
   /**
    * Sets up the task and the Direct Debit settings mandates need.
    */
-  public function setUp() {
+  public function setUp(): void {
     SettingFabricator::fabricate();
     $this->mandateStorage = new CRM_ManualDirectDebit_Common_MandateStorageManager();
     $this->form = new CRM_ManualDirectDebit_Form_PrintMergeDocument();
@@ -54,9 +54,9 @@ class CRM_ManualDirectDebit_Form_PrintMergeDocumentTest extends BaseHeadlessTest
       $html = $this->generateLetter($membershipId, $this->getInstalledTemplateBody($template['name']));
 
       $this->assertNotEmpty($html, 'No letter was generated for ' . $template['name']);
-      $this->assertContains('Lloyds Bank', $html, 'Mandate details are missing from ' . $template['name']);
-      $this->assertContains('debit.png', $html, 'The Direct Debit logo is missing from ' . $template['name']);
-      $this->assertContains('The Direct Debit Guarantee', $html, 'The guarantee is missing from ' . $template['name']);
+      $this->assertStringContainsString('Lloyds Bank', $html, 'Mandate details are missing from ' . $template['name']);
+      $this->assertStringContainsString('debit.png', $html, 'The Direct Debit logo is missing from ' . $template['name']);
+      $this->assertStringContainsString('The Direct Debit Guarantee', $html, 'The guarantee is missing from ' . $template['name']);
       $this->assertUnresolvedMarkupIsAbsent($html, $template['name']);
     }
   }
@@ -85,11 +85,11 @@ class CRM_ManualDirectDebit_Form_PrintMergeDocumentTest extends BaseHeadlessTest
 
     $html = $this->generateLetter($membershipId, $body);
 
-    $this->assertContains($displayName, $html, 'The contact token was not resolved');
-    $this->assertContains('Lloyds Bank', $html, 'The mandate template parameter was not resolved');
-    $this->assertContains('John Doe', $html, 'The account holder template parameter was not resolved');
-    $this->assertContains('debit.png', $html, 'The Direct Debit logo was not resolved');
-    $this->assertContains('Thank you for choosing Direct Debit.', $html, 'The translated string was not rendered');
+    $this->assertStringContainsString($displayName, $html, 'The contact token was not resolved');
+    $this->assertStringContainsString('Lloyds Bank', $html, 'The mandate template parameter was not resolved');
+    $this->assertStringContainsString('John Doe', $html, 'The account holder template parameter was not resolved');
+    $this->assertStringContainsString('debit.png', $html, 'The Direct Debit logo was not resolved');
+    $this->assertStringContainsString('Thank you for choosing Direct Debit.', $html, 'The translated string was not rendered');
     $this->assertUnresolvedMarkupIsAbsent($html, 'the test template');
   }
 
@@ -158,9 +158,9 @@ class CRM_ManualDirectDebit_Form_PrintMergeDocumentTest extends BaseHeadlessTest
       $generated['contactIds'],
       'The membership with no contact should not be recorded against anyone'
     );
-    $this->assertNotContains('', $generated['contactIds'], 'An empty contact ID must never reach createActivities()');
+    $this->assertNotContainsEquals('', $generated['contactIds'], 'An empty contact ID must never reach createActivities()');
     $this->assertArrayHasKey($missingMembershipId, $generated['failed']);
-    $this->assertContains('could not be matched to a contact', $generated['failed'][$missingMembershipId]);
+    $this->assertStringContainsString('could not be matched to a contact', $generated['failed'][$missingMembershipId]);
   }
 
   /**
@@ -208,7 +208,7 @@ class CRM_ManualDirectDebit_Form_PrintMergeDocumentTest extends BaseHeadlessTest
       'Nothing should be recorded against the member who got no letter'
     );
     $this->assertArrayHasKey($unbillableMembershipId, $generated['failed']);
-    $this->assertContains(
+    $this->assertStringContainsString(
       "Can't find contribution id by membership id",
       $generated['failed'][$unbillableMembershipId],
       'The reason the membership failed should be carried through to the log'
@@ -414,7 +414,7 @@ class CRM_ManualDirectDebit_Form_PrintMergeDocumentTest extends BaseHeadlessTest
    */
   private function assertUnresolvedMarkupIsAbsent($html, $templateName) {
     foreach (['{$', '{ts}', '{if ', '{foreach '] as $markup) {
-      $this->assertNotContains($markup, $html, 'Unresolved "' . $markup . '" left in ' . $templateName);
+      $this->assertStringNotContainsString($markup, $html, 'Unresolved "' . $markup . '" left in ' . $templateName);
     }
   }
 

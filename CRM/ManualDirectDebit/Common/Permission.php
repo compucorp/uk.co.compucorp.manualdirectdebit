@@ -32,7 +32,10 @@ class CRM_ManualDirectDebit_Common_Permission {
       return;
     }
 
-    http_response_code(403);
+    // PHP 8.3 warns when output has already started, as it has under PHPUnit.
+    if (!headers_sent()) {
+      http_response_code(403);
+    }
     CRM_Utils_JSON::output([
       'status' => ts('You do not have permission to manage Direct Debit batches.'),
       'is_error' => 1,
