@@ -14,7 +14,7 @@ class CRM_ManualDirectDebit_Common_SettingsManagerTest extends BaseHeadlessTest 
   /**
    * setUp test
    */
-  public function setUp() {
+  public function setUp(): void {
     SettingFabricator::fabricate();
   }
 

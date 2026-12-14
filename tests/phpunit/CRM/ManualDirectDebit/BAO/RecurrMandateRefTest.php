@@ -27,7 +27,7 @@ class CRM_ManualDirectDebit_BAO_RecurrMandateRefTest extends BaseHeadlessTest {
    * Setup test
    * @throws CRM_Core_Exception
    */
-  public function setUp() {
+  public function setUp(): void {
     //Fabricate default settings
     SettingFabricator::fabricate();
     $contact = ContactFabricator::fabricate();

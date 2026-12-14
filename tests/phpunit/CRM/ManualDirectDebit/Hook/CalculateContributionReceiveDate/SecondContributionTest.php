@@ -37,7 +37,7 @@ class CRM_ManualDirectDebit_Hook_CalculateContributionReceiveDate_SecondContribu
     'payment_instrument_id' => 'direct_debit',
   ];
 
-  public function setUp() {
+  public function setUp(): void {
     $this->mockSettings($this->defaultDDSettings);
   }
 

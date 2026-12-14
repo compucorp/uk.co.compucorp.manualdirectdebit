@@ -33,8 +33,10 @@ class CRM_ManualDirectDebit_Batch_TransactionTest extends BaseHeadlessTest {
   protected $directDebitPaymentInstrumentId;
   protected $memberDuesFinancialTypeId;
   protected $contributionPendingStatusValue;
+  protected $paymentBatchTypeId;
+  protected $originatorNumber;
 
-  public function setUp() {
+  public function setUp(): void {
     SettingFabricator::fabricate();
     $this->mandateStorage = new CRM_ManualDirectDebit_Common_MandateStorageManager();
     $this->paymentBatchTypeId = $this->getPaymentBatchTypeId();

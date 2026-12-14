@@ -1,3 +1,5 @@
+[![Tests](https://github.com/compucorp/uk.co.compucorp.manualdirectdebit/actions/workflows/tests.yml/badge.svg)](https://github.com/compucorp/uk.co.compucorp.manualdirectdebit/actions/workflows/tests.yml)
+
 # Direct Debit for Membership Extras
 ## Is Direct Debit for Membership Extras for me?
 If you are a UK-based organisation that collects Direct Debit from your customers in a regular basis, this could be the right extension for you. This extension could potentially work with EU based SEPA too.
@@ -34,16 +36,15 @@ Staff can also choose to manually send Direct Debit emails or download Direct De
 We are also planning to integrate Direct Debit for Membership Extras with Smart Debit soon which will probably make the extension “less manual” :)
 
 ## How do I get Direct Debit for Membership Extras?
-Manual is designed to work with CiviCRM 4.7.x or 5.x plus. If you are on an earlier version of CiviCRM, you will need to upgrade your site first or contact info@compucorp.co.uk if you needs assistance to do so.
+Direct Debit for Membership Extras needs CiviCRM 5.64 or later, and Membership Extras, whose own `info.xml` lists the CiviCRM versions it supports. The automated tests run on CiviCRM 6.4.1 with PHP 8.3. If you are on an earlier version of CiviCRM, you will need to upgrade your site first, or contact info@compucorp.co.uk if you need help to do so.
 
-If your CiviCRM is already on CiviCRM 4.7.x or 5.x plus and this is the first time you use an extension,  please see [Here](http://wiki.civicrm.org/confluence/display/CRMDOC/Extensions "CiviCRM Extensions Installation") for full instructions and information on how to set and configure extensions.
+If this is the first time you use an extension, please see the [CiviCRM extensions guide](https://docs.civicrm.org/sysadmin/en/latest/customize/extensions/) for full instructions and information on how to set and configure extensions.
 
 To use Direct Debit for Membership Extras, you will need to firstly install a dependency extension - Membership Extras. You can get the latest release of Membership Extras from [CiviCRM extension directory page](https://civicrm.org/extensions/membership-extras) or our [Github repository release page](https://github.com/compucorp/uk.co.compucorp.membershipextras/releases).
 
-The latest release of Direct Debit for Membership Extras can be found on [CiviCRM extension directory page](https://civicrm.org/extensions/manual-direct-debit) or our [Github repository release page](https://github.com/compucorp/uk.co.compucorp.manualdirectdebit/releases).
+The latest release of Direct Debit for Membership Extras can be found on [CiviCRM extension directory page](https://civicrm.org/extensions/direct-debit-for-membership-extras) or our [Github repository release page](https://github.com/compucorp/uk.co.compucorp.manualdirectdebit/releases).
 
-#### 
-integration
+#### Webform CiviCRM integration
 If you are using Drupal and you would like to use Manual Direct Debit with Webform CiviCRM, you can simply download and install [the Membership Extras companion Drupal module](https://github.com/compucorp/webform_civicrm_membership_extras/releases)  and [the Direct Debit for Membership Extras companion Drupal module](https://github.com/compucorp/webform-manualdd/releases) and there you have it!
 
 ## How to configure Direct Debit for Membership Extras?
@@ -101,8 +102,17 @@ To create the code, go to **Administer -> CiviContribute -> Financial Accounts**
 
 Once the account is created, you can link the account to the Direct Debit payment method by going to **Administer -> CiviContribute -> Payment Methods** and edit the “Direct Debit” item. Simply select the new account in the “Financial Account” setting and save.
 
+## Running the tests
+The PHPUnit tests are headless and run against an installed CiviCRM site with Membership Extras and this extension enabled. Point `$GLOBALS['_CV']['TEST_DB_DSN']` in `civicrm.settings.php` at an empty test database, then from the extension directory run:
+
+```bash
+phpunit9
+```
+
+The GitHub Actions workflow in `.github/workflows/tests.yml` builds such a site on every pull request (CiviCRM 6.4.1 with the `compucorp/php-fpm.civicrm:8.3` image, PHP 8.3 and PHPUnit 9) and runs this suite. The Playwright journeys in `tests/e2e` are not part of CI; see [their README](tests/e2e/README.md) for how to run them.
+
 ## Support
-CiviCRM extension directory page: [https://civicrm.org/extensions/manual-direct-debit](https://civicrm.org/extensions/manual-direct-debit)
+CiviCRM extension directory page: [https://civicrm.org/extensions/direct-debit-for-membership-extras](https://civicrm.org/extensions/direct-debit-for-membership-extras)
 
 Please contact the follow email if you have any question: <hello@compucorp.co.uk>
 
