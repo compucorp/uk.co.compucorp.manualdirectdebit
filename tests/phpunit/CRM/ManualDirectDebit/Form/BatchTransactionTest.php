@@ -23,10 +23,10 @@ class CRM_ManualDirectDebit_Form_BatchTransactionTest extends BaseHeadlessTest {
   public function testBatchCollectsEveryPlanStatusExceptCancelled() {
     $planStatusIds = CRM_ManualDirectDebit_Form_BatchTransaction::getCollectablePlanStatusIds();
 
-    $this->assertContainsEquals($this->getPlanStatusId('Pending'), $planStatusIds);
-    $this->assertContainsEquals($this->getPlanStatusId('In Progress'), $planStatusIds);
-    $this->assertContainsEquals($this->getPlanStatusId('Completed'), $planStatusIds);
-    $this->assertNotContainsEquals($this->getPlanStatusId('Cancelled'), $planStatusIds);
+    $this->assertContains($this->getPlanStatusId('Pending'), $planStatusIds);
+    $this->assertContains($this->getPlanStatusId('In Progress'), $planStatusIds);
+    $this->assertContains($this->getPlanStatusId('Completed'), $planStatusIds);
+    $this->assertNotContains($this->getPlanStatusId('Cancelled'), $planStatusIds);
   }
 
   /**
@@ -38,8 +38,8 @@ class CRM_ManualDirectDebit_Form_BatchTransactionTest extends BaseHeadlessTest {
 
     $planStatusIds = CRM_ManualDirectDebit_Form_BatchTransaction::getCollectablePlanStatusIds();
 
-    $this->assertContainsEquals($this->getPlanStatusId('In Progress'), $planStatusIds);
-    $this->assertNotContainsEquals($this->getPlanStatusId('Cancelled'), $planStatusIds);
+    $this->assertContains($this->getPlanStatusId('In Progress'), $planStatusIds);
+    $this->assertNotContains($this->getPlanStatusId('Cancelled'), $planStatusIds);
   }
 
   /**
@@ -55,7 +55,7 @@ class CRM_ManualDirectDebit_Form_BatchTransactionTest extends BaseHeadlessTest {
     CRM_Core_PseudoConstant::flush();
     Civi::cache('metadata')->clear();
 
-    $this->assertNotContainsEquals('In Progress', CRM_Contribute_PseudoConstant::contributionStatus(NULL, 'name'));
+    $this->assertNotContains('In Progress', CRM_Contribute_PseudoConstant::contributionStatus(NULL, 'name'));
   }
 
   /**

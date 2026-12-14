@@ -158,7 +158,7 @@ class CRM_ManualDirectDebit_Form_PrintMergeDocumentTest extends BaseHeadlessTest
       $generated['contactIds'],
       'The membership with no contact should not be recorded against anyone'
     );
-    $this->assertNotContainsEquals('', $generated['contactIds'], 'An empty contact ID must never reach createActivities()');
+    $this->assertNotContains('', $generated['contactIds'], 'An empty contact ID must never reach createActivities()');
     $this->assertArrayHasKey($missingMembershipId, $generated['failed']);
     $this->assertStringContainsString('could not be matched to a contact', $generated['failed'][$missingMembershipId]);
   }
