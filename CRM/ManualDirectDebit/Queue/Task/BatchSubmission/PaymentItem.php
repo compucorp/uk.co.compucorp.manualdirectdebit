@@ -38,11 +38,45 @@ class CRM_ManualDirectDebit_Queue_Task_BatchSubmission_PaymentItem {
     CRM_Core_DAO::executeQuery($query);
   }
 
+  /**
+   * Records a payment for what is still open on the contribution.
+   *
+   * The payment completes the order, as any other payment does, so the
+   * memberships and event registrations on the contribution are updated too.
+   * Setting the contribution's status to Completed doesn't do that.
+   *
+   * Batches don't send receipts.
+   *
+   * @param int $contributionId
+   */
   private static function recordContributionPayment($contributionId) {
-    civicrm_api3('Contribution', 'create', [
+    $contribution = civicrm_api3('Contribution', 'getsingle', [
       'id' => $contributionId,
-      'contribution_status_id' => 'Completed',
+      'return' => ['contribution_status_id'],
+    ]);
+    $status = CRM_Core_PseudoConstant::getName('CRM_Contribute_BAO_Contribution', 'contribution_status_id', $contribution['contribution_status_id']);
+    if ($status === 'Completed') {
+      // Paid in another way after it was added to the batch.
+      return;
+    }
+
+    $openBalance = CRM_Contribute_BAO_Contribution::getContributionBalance($contributionId);
+    if ($openBalance > 0) {
+      civicrm_api3('Payment', 'create', [
+        'contribution_id' => $contributionId,
+        'total_amount' => $openBalance,
+        'payment_instrument_id' => 'direct_debit',
+        'trxn_date' => date('YmdHis'),
+        'is_send_contribution_notification' => 0,
+      ]);
+      return;
+    }
+
+    // A free contribution has nothing to pay, but its order still completes.
+    civicrm_api3('Contribution', 'completetransaction', [
+      'id' => $contributionId,
       'payment_instrument_id' => 'direct_debit',
+      'is_email_receipt' => 0,
     ]);
   }
 
