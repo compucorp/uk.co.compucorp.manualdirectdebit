@@ -50,12 +50,17 @@ class CRM_ManualDirectDebit_Queue_Task_BatchSubmission_PaymentItem {
    * @param int $contributionId
    */
   private static function recordContributionPayment($contributionId) {
-    $contribution = civicrm_api3('Contribution', 'getsingle', [
-      'id' => $contributionId,
-      'return' => ['contribution_status_id'],
-    ]);
-    $status = CRM_Core_PseudoConstant::getName('CRM_Contribute_BAO_Contribution', 'contribution_status_id', $contribution['contribution_status_id']);
-    if ($status === 'Completed') {
+    $contribution = \Civi\Api4\Contribution::get(FALSE)
+      ->addSelect('contribution_status_id:name')
+      ->addWhere('id', '=', $contributionId)
+      // Without this, a contribution in test mode isn't found.
+      ->addWhere('is_test', 'IN', [TRUE, FALSE])
+      ->execute()
+      ->first();
+    if (!is_array($contribution)) {
+      throw new CRM_Core_Exception("Contribution {$contributionId} in the batch doesn't exist");
+    }
+    if ($contribution['contribution_status_id:name'] === 'Completed') {
       // Paid in another way after it was added to the batch.
       return;
     }

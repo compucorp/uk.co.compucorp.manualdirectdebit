@@ -71,6 +71,14 @@ class CRM_ManualDirectDebit_Queue_Task_BatchSubmission_PaymentItemTest extends B
     $this->assertContributionPaid($contributionID);
   }
 
+  public function testContributionInTestModeIsPaid(): void {
+    $contributionID = $this->createUnpaidContribution(['is_test' => 1]);
+
+    $this->submitBatch($contributionID);
+
+    $this->assertContributionPaid($contributionID);
+  }
+
   /**
    * Batches never sent receipts, also not when the site sends them by default.
    */
@@ -152,9 +160,14 @@ class CRM_ManualDirectDebit_Queue_Task_BatchSubmission_PaymentItemTest extends B
   }
 
   private function assertContributionPaid(int $contributionID, string $paymentMethod = 'direct_debit'): void {
-    $contribution = civicrm_api3('Contribution', 'getsingle', ['id' => $contributionID]);
-    $this->assertEquals('Completed', $contribution['contribution_status']);
-    $this->assertEquals($paymentMethod, CRM_Core_PseudoConstant::getName('CRM_Contribute_BAO_Contribution', 'payment_instrument_id', $contribution['instrument_id']));
+    $contribution = \Civi\Api4\Contribution::get(FALSE)
+      ->addSelect('contribution_status_id:name', 'payment_instrument_id:name', 'receive_date')
+      ->addWhere('id', '=', $contributionID)
+      ->addWhere('is_test', 'IN', [TRUE, FALSE])
+      ->execute()
+      ->single();
+    $this->assertEquals('Completed', $contribution['contribution_status_id:name']);
+    $this->assertEquals($paymentMethod, $contribution['payment_instrument_id:name']);
     $this->assertEquals(date('Y-m-d', strtotime('-5 days')), substr($contribution['receive_date'], 0, 10), 'The due date stays');
   }
 
