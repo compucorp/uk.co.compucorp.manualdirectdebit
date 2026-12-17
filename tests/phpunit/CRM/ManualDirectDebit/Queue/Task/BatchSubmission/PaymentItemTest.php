@@ -71,6 +71,47 @@ class CRM_ManualDirectDebit_Queue_Task_BatchSubmission_PaymentItemTest extends B
     $this->assertContributionPaid($contributionID);
   }
 
+  /**
+   * Its amount was lowered after a part payment, for example. It isn't free, so
+   * a person has to look at it.
+   *
+   * @dataProvider getAmountsBelowWhatWasPaid
+   */
+  public function testContributionWithNothingLeftToPayIsLeftAlone(float $newAmount): void {
+    $contributionID = $this->createUnpaidContribution();
+    civicrm_api3('Payment', 'create', ['contribution_id' => $contributionID, 'total_amount' => 50, 'payment_instrument_id' => 'Cash']);
+    CRM_Core_DAO::executeQuery("UPDATE civicrm_contribution SET total_amount = $newAmount WHERE id = $contributionID");
+    CRM_Core_DAO::executeQuery("UPDATE civicrm_line_item SET line_total = $newAmount, unit_price = $newAmount WHERE contribution_id = $contributionID");
+    $otherContributionID = $this->createUnpaidContribution();
+
+    $this->submitBatch($contributionID, $otherContributionID);
+
+    $status = \Civi\Api4\Contribution::get(FALSE)->addSelect('contribution_status_id:name')->addWhere('id', '=', $contributionID)->execute()->single();
+    $this->assertEquals('Partially paid', $status['contribution_status_id:name']);
+    $this->assertEquals([50], array_column($this->getPayments($contributionID), 'total_amount'));
+    $this->assertContributionPaid($otherContributionID);
+  }
+
+  public function getAmountsBelowWhatWasPaid(): array {
+    return [
+      'paid in full' => [50],
+      'overpaid' => [40],
+    ];
+  }
+
+  /**
+   * The file for the bank has it too, so the money is asked for.
+   */
+  public function testFailedContributionIsPaid(): void {
+    $contributionID = $this->createUnpaidContribution();
+    civicrm_api3('Contribution', 'create', ['id' => $contributionID, 'contribution_status_id' => 'Failed']);
+
+    $this->submitBatch($contributionID);
+
+    $this->assertContributionPaid($contributionID);
+    $this->assertEquals([self::FEE], array_column($this->getPayments($contributionID), 'total_amount'));
+  }
+
   public function testContributionInTestModeIsPaid(): void {
     $contributionID = $this->createUnpaidContribution(['is_test' => 1]);
 

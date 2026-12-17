@@ -45,13 +45,16 @@ class CRM_ManualDirectDebit_Queue_Task_BatchSubmission_PaymentItem {
    * memberships and event registrations on the contribution are updated too.
    * Setting the contribution's status to Completed doesn't do that.
    *
+   * The file for the bank has every contribution in the batch, whatever its
+   * status. So one that was Failed is paid too.
+   *
    * Batches don't send receipts.
    *
    * @param int $contributionId
    */
   private static function recordContributionPayment($contributionId) {
     $contribution = \Civi\Api4\Contribution::get(FALSE)
-      ->addSelect('contribution_status_id:name')
+      ->addSelect('contribution_status_id:name', 'total_amount')
       ->addWhere('id', '=', $contributionId)
       // Without this, a contribution in test mode isn't found.
       ->addWhere('is_test', 'IN', [TRUE, FALSE])
@@ -75,6 +78,11 @@ class CRM_ManualDirectDebit_Queue_Task_BatchSubmission_PaymentItem {
         'is_send_contribution_notification' => 0,
       ]);
       return;
+    }
+
+    if ((float) $contribution['total_amount'] !== 0.0) {
+      // E.g. it was overpaid. A person has to look at it.
+      throw new CRM_Core_Exception("It is {$contribution['contribution_status_id:name']} and has nothing left to pay, so no payment was recorded");
     }
 
     // A free contribution has nothing to pay, but its order still completes.
