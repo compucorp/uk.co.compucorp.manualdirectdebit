@@ -38,11 +38,58 @@ class CRM_ManualDirectDebit_Queue_Task_BatchSubmission_PaymentItem {
     CRM_Core_DAO::executeQuery($query);
   }
 
+  /**
+   * Records a payment for what is still open on the contribution.
+   *
+   * The payment completes the order, as any other payment does, so the
+   * memberships and event registrations on the contribution are updated too.
+   * Setting the contribution's status to Completed doesn't do that.
+   *
+   * The file for the bank has every contribution in the batch, whatever its
+   * status. So one that was Failed is paid too.
+   *
+   * Batches don't send receipts.
+   *
+   * @param int $contributionId
+   */
   private static function recordContributionPayment($contributionId) {
-    civicrm_api3('Contribution', 'create', [
+    $contribution = \Civi\Api4\Contribution::get(FALSE)
+      ->addSelect('contribution_status_id:name', 'total_amount')
+      ->addWhere('id', '=', $contributionId)
+      // Without this, a contribution in test mode isn't found.
+      ->addWhere('is_test', 'IN', [TRUE, FALSE])
+      ->execute()
+      ->first();
+    if (!is_array($contribution)) {
+      throw new CRM_Core_Exception("Contribution {$contributionId} in the batch doesn't exist");
+    }
+    if ($contribution['contribution_status_id:name'] === 'Completed') {
+      // Paid in another way after it was added to the batch.
+      return;
+    }
+
+    $openBalance = CRM_Contribute_BAO_Contribution::getContributionBalance($contributionId);
+    if ($openBalance > 0) {
+      civicrm_api3('Payment', 'create', [
+        'contribution_id' => $contributionId,
+        'total_amount' => $openBalance,
+        'payment_instrument_id' => 'direct_debit',
+        'trxn_date' => date('YmdHis'),
+        'is_send_contribution_notification' => 0,
+      ]);
+      return;
+    }
+
+    if ((float) $contribution['total_amount'] !== 0.0) {
+      // E.g. it was overpaid. A person has to look at it.
+      throw new CRM_Core_Exception("It is {$contribution['contribution_status_id:name']} and has nothing left to pay, so no payment was recorded");
+    }
+
+    // A free contribution has nothing to pay, but its order still completes.
+    civicrm_api3('Contribution', 'completetransaction', [
       'id' => $contributionId,
-      'contribution_status_id' => 'Completed',
       'payment_instrument_id' => 'direct_debit',
+      'is_email_receipt' => 0,
     ]);
   }
 
