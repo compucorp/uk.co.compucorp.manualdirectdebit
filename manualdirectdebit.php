@@ -315,6 +315,20 @@ function manualdirectdebit_membershipextras_postOfflineAutoRenewal($membershipId
 }
 
 /**
+ * Implements hook_membershipextras_recurContributionMandateUsage().
+ */
+function manualdirectdebit_membershipextras_recurContributionMandateUsage($recurContribution, &$usage) {
+  (new CRM_ManualDirectDebit_Hook_MembershipExtras_RecurContributionCancellation($recurContribution))->describeUsage($usage);
+}
+
+/**
+ * Implements hook_membershipextras_preRecurContributionCancellation().
+ */
+function manualdirectdebit_membershipextras_preRecurContributionCancellation($recurContribution, $isMembershipextrasPaymentPlan, &$isProcessedExternallySuccessfully) {
+  (new CRM_ManualDirectDebit_Hook_MembershipExtras_RecurContributionCancellation($recurContribution))->cancel($isProcessedExternallySuccessfully);
+}
+
+/**
  * Implements hook_membershipextras_calculateContributionReceiveDate().
  */
 function manualdirectdebit_membershipextras_calculateContributionReceiveDate($contributionNumber, &$receiveDate, $contributionCreationParams) {
