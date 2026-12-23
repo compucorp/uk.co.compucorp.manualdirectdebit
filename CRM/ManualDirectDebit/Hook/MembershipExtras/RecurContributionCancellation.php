@@ -108,6 +108,7 @@ class CRM_ManualDirectDebit_Hook_MembershipExtras_RecurContributionCancellation 
    * Gets the unpaid contributions already added to a payments batch.
    *
    * They are still collected when the batch is submitted, so staff are told.
+   * A discarded batch keeps its contributions, but is never submitted.
    *
    * @return int[][]
    *   Contribution IDs, keyed by recurring contribution ID.
@@ -125,12 +126,14 @@ class CRM_ManualDirectDebit_Hook_MembershipExtras_RecurContributionCancellation 
    INNER JOIN civicrm_batch b ON b.id = eb.batch_id
         WHERE c.contribution_recur_id IN (%1)
           AND b.type_id = %2
+          AND b.status_id <> %4
           AND c.contribution_status_id IN (%3)
      ORDER BY c.id",
       [
         1 => [implode(',', $recurIDs), 'CommaSeparatedIntegers'],
         2 => [$this->getPaymentsBatchTypeID(), 'Integer'],
         3 => [implode(',', $this->getUnpaidStatusIDs()), 'CommaSeparatedIntegers'],
+        4 => [(int) CRM_Core_PseudoConstant::getKey('CRM_Batch_BAO_Batch', 'status_id', 'Discarded'), 'Integer'],
       ]
     );
 

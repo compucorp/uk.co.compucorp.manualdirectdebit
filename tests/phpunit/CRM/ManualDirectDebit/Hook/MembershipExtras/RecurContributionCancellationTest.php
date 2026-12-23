@@ -94,12 +94,15 @@ class CRM_ManualDirectDebit_Hook_MembershipExtras_RecurContributionCancellationT
     $otherPlanID = $this->createRecurringContribution($mandateID);
     $paymentsBatchID = $this->createBatch(BatchHandler::BATCH_TYPE_PAYMENTS);
     $instructionsBatchID = $this->createBatch(BatchHandler::BATCH_TYPE_INSTRUCTIONS);
+    $discardedBatchID = $this->createBatch(BatchHandler::BATCH_TYPE_PAYMENTS);
+    civicrm_api3('Batch', 'create', ['id' => $discardedBatchID, 'status_id' => 'Discarded']);
 
     $inBatchOld = $this->createContribution($oldPlanID, 'Pending', $paymentsBatchID);
     $inBatch = $this->createContribution($planID, 'Pending', $paymentsBatchID);
     $partlyPaidInBatch = $this->createContribution($planID, 'Partially paid', $paymentsBatchID);
     $this->createContribution($planID, 'Pending', NULL);
     $this->createContribution($planID, 'Pending', $instructionsBatchID);
+    $this->createContribution($planID, 'Pending', $discardedBatchID);
     $this->createContribution($planID, 'Completed', $paymentsBatchID);
     $this->createContribution($otherPlanID, 'Pending', $paymentsBatchID);
 
