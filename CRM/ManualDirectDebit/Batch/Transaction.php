@@ -673,19 +673,24 @@ class CRM_ManualDirectDebit_Batch_Transaction {
    * payment: 01 for the first one since the mandate was sent to the bank, and
    * otherwise 17.
    *
-   * This is only for a cancelled plan. A mandate that staff set to 0C
+   * This is only for a plan that is cancelled, or that has ended while another
+   * plan on the same mandate was cancelled. A mandate that staff set to 0C
    * themselves, for a plan that is still active, is not changed.
    *
    * @return string
    */
   private function getPaymentCodeSQL() {
     $ddCodes = array_flip(CRM_Core_OptionGroup::values('direct_debit_codes', FALSE, FALSE, FALSE, NULL, 'name'));
+    $endedStatusIDs = array_map(
+      fn($name) => (int) CRM_Core_PseudoConstant::getKey('CRM_Contribute_BAO_ContributionRecur', 'contribution_status_id', $name),
+      CRM_Contribute_BAO_ContributionRecur::getInactiveStatuses()
+    );
     $submittedBatches = "SELECT 1
       FROM civicrm_entity_batch submitted_item
       INNER JOIN civicrm_batch submitted_batch ON submitted_batch.id = submitted_item.batch_id AND submitted_batch.status_id = %5";
 
     return CRM_Core_DAO::composeQuery(
-      'IF(' . self::DD_MANDATE_TABLE . '.dd_code = %1 AND civicrm_contribution_recur.contribution_status_id = %2,
+      'IF(' . self::DD_MANDATE_TABLE . '.dd_code = %1 AND civicrm_contribution_recur.contribution_status_id IN (%2),
         IF(
           EXISTS (' . $submittedBatches . "
             WHERE submitted_batch.type_id = %6
@@ -696,7 +701,7 @@ class CRM_ManualDirectDebit_Batch_Transaction {
             INNER JOIN civicrm_value_dd_information submitted_payment ON submitted_payment.entity_id = submitted_item.entity_id
             WHERE submitted_batch.type_id = %7
               AND submitted_item.entity_table = 'civicrm_contribution'
-              AND submitted_payment.mandate_id = " . self::DD_MANDATE_TABLE . '.id
+              AND submitted_payment.mandate_id = CONCAT(" . self::DD_MANDATE_TABLE . '.id)
           ),
           %3,
           %4
@@ -705,7 +710,7 @@ class CRM_ManualDirectDebit_Batch_Transaction {
       )',
       [
         1 => [$ddCodes[MandateStorageManager::DD_CODE_NAME_CANCELDIRECTDEBIT], 'String'],
-        2 => [(int) CRM_Core_PseudoConstant::getKey('CRM_Contribute_BAO_ContributionRecur', 'contribution_status_id', 'Cancelled'), 'Integer'],
+        2 => [implode(',', $endedStatusIDs), 'CommaSeparatedIntegers'],
         3 => [$ddCodes['first_time_payment'], 'String'],
         4 => [$ddCodes['recurring_contribution'], 'String'],
         5 => [(int) CRM_Core_PseudoConstant::getKey('CRM_Batch_BAO_Batch', 'status_id', 'Submitted'), 'Integer'],

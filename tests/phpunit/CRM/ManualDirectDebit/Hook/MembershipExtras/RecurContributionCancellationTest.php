@@ -187,6 +187,32 @@ class CRM_ManualDirectDebit_Hook_MembershipExtras_RecurContributionCancellationT
   }
 
   /**
+   * Another plan on the same mandate is cancelled. A plan that has ended
+   * doesn't keep the mandate, but its instalment can still be in the batch.
+   *
+   * @dataProvider provideStatusesOfEndedPlans
+   */
+  public function testInstalmentOfAnEndedPlanInABatchIsStillCollected(string $status): void {
+    $mandateID = $this->createMandate();
+    $endedPlanID = $this->createRecurringContribution($mandateID);
+    $batchID = $this->createBatch(BatchHandler::BATCH_TYPE_PAYMENTS);
+    $contributionID = $this->addInstalmentToBatch($endedPlanID, $mandateID, $batchID);
+    \Civi\Api4\ContributionRecur::update(FALSE)
+      ->addValue('contribution_status_id:name', $status)
+      ->addWhere('id', '=', $endedPlanID)
+      ->execute();
+
+    $this->cancelPlan($this->createRecurringContribution($mandateID));
+
+    $this->assertSame(MandateStorageManager::DD_CODE_NAME_CANCELDIRECTDEBIT, $this->getMandateCodeName($mandateID));
+    $this->assertSame('17', $this->getCodeInTheFile($batchID, $contributionID));
+  }
+
+  public function provideStatusesOfEndedPlans(): array {
+    return ['Failed' => ['Failed'], 'Completed' => ['Completed']];
+  }
+
+  /**
    * Staff can set 0C themselves while the plan is still active.
    */
   public function testCodeSetByStaffIsNotChangedInTheFile(): void {
