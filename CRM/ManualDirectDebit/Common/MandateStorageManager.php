@@ -17,6 +17,28 @@ class CRM_ManualDirectDebit_Common_MandateStorageManager {
   const DD_CODE_NAME_CANCELDIRECTDEBIT = 'cancel_a_direct_debit';
 
   /**
+   * Changes the code of a mandate when its batch is submitted.
+   *
+   * A mandate can be cancelled while it is still in an open batch. It keeps 0C,
+   * or it would no longer be offered for a cancellations batch and the bank
+   * would never be told.
+   *
+   * @param int $mandateID
+   * @param string $codeName
+   */
+  public static function updateCodeUnlessCancelled(int $mandateID, string $codeName): void {
+    $ddCodes = array_flip(CRM_Core_OptionGroup::values('direct_debit_codes', FALSE, FALSE, FALSE, NULL, 'name'));
+    CRM_Core_DAO::executeQuery(
+      'UPDATE ' . self::DIRECT_DEBIT_TABLE_NAME . ' SET dd_code = %1 WHERE id = %2 AND NOT (dd_code <=> %3)',
+      [
+        1 => [$ddCodes[$codeName], 'String'],
+        2 => [$mandateID, 'Integer'],
+        3 => [$ddCodes[self::DD_CODE_NAME_CANCELDIRECTDEBIT], 'String'],
+      ]
+    );
+  }
+
+  /**
    * Assigns depandency between contribution and mandate
    *
    * @param $contributionId
