@@ -127,6 +127,31 @@ class CRM_ManualDirectDebit_Hook_MembershipExtras_RecurContributionCancellationT
   }
 
   /**
+   * Its plan was cancelled while the mandate, or an instalment, was still in an
+   * open batch.
+   *
+   * @dataProvider provideBatchTasks
+   */
+  public function testSubmittingABatchKeeps0C(string $task, string $codeOfAnActiveMandate): void {
+    $cancelledMandateID = $this->createMandate(MandateStorageManager::DD_CODE_NAME_CANCELDIRECTDEBIT);
+    $activeMandateID = $this->createMandate('new_direct_debit_i_setup');
+    $context = new CRM_Queue_TaskContext();
+    $context->log = CRM_Core_Error::createDebugLogger();
+
+    $task::run($context, array_map(fn($mandateID) => ['mandate_id' => $mandateID, 'contribution_id' => 0], [$cancelledMandateID, $activeMandateID]));
+
+    $this->assertSame(MandateStorageManager::DD_CODE_NAME_CANCELDIRECTDEBIT, $this->getMandateCodeName($cancelledMandateID));
+    $this->assertSame($codeOfAnActiveMandate, $this->getMandateCodeName($activeMandateID));
+  }
+
+  public function provideBatchTasks(): array {
+    return [
+      'instructions' => [CRM_ManualDirectDebit_Queue_Task_BatchSubmission_InstructionItem::class, 'first_time_payment'],
+      'payments' => [CRM_ManualDirectDebit_Queue_Task_BatchSubmission_PaymentItem::class, 'recurring_contribution'],
+    ];
+  }
+
+  /**
    * The rule is the same whatever the code was, for example a mandate that
    * was never sent to the bank.
    */
