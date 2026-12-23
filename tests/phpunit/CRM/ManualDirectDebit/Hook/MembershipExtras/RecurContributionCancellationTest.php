@@ -152,6 +152,68 @@ class CRM_ManualDirectDebit_Hook_MembershipExtras_RecurContributionCancellationT
   }
 
   /**
+   * The bank acts on the code in the file. With 0C it would cancel the mandate
+   * and not take the money, and the instalment would be recorded as paid.
+   *
+   * @dataProvider provideMandatesWithAnInstalmentInABatch
+   */
+  public function testInstalmentAlreadyInABatchIsStillCollected(string $codeName, bool $isSentFromHere, bool $isCollectedBefore, string $codeInTheFile): void {
+    $mandateID = $this->createMandate($codeName);
+    $planID = $this->createRecurringContribution($mandateID);
+    if ($isSentFromHere) {
+      $this->addToBatch('civicrm_value_dd_mandate', $mandateID, $this->createBatch(BatchHandler::BATCH_TYPE_INSTRUCTIONS), TRUE);
+    }
+    if ($isCollectedBefore) {
+      $this->addInstalmentToBatch($planID, $mandateID, $this->createBatch(BatchHandler::BATCH_TYPE_PAYMENTS), TRUE);
+    }
+    $batchID = $this->createBatch(BatchHandler::BATCH_TYPE_PAYMENTS);
+    $contributionID = $this->addInstalmentToBatch($planID, $mandateID, $batchID);
+    $this->assertSame($codeInTheFile, $this->getCodeInTheFile($batchID, $contributionID), 'Before the plan is cancelled');
+
+    $this->cancelPlan($planID);
+
+    $this->assertSame(MandateStorageManager::DD_CODE_NAME_CANCELDIRECTDEBIT, $this->getMandateCodeName($mandateID));
+    $this->assertSame($codeInTheFile, $this->getCodeInTheFile($batchID, $contributionID));
+    $rows = (new CRM_ManualDirectDebit_Batch_Transaction($batchID, ['entityTable' => 'civicrm_contribution']))->getRows();
+    $this->assertSame($codeInTheFile, $rows[$contributionID]['transaction_type'], 'On the batch screen');
+  }
+
+  public function provideMandatesWithAnInstalmentInABatch(): array {
+    return [
+      'collected before' => ['recurring_contribution', TRUE, TRUE, '17'],
+      'first payment since it was sent' => ['first_time_payment', TRUE, FALSE, '01'],
+      'imported, no batches here yet' => ['recurring_contribution', FALSE, FALSE, '17'],
+    ];
+  }
+
+  /**
+   * Staff can set 0C themselves while the plan is still active.
+   */
+  public function testCodeSetByStaffIsNotChangedInTheFile(): void {
+    $mandateID = $this->createMandate(MandateStorageManager::DD_CODE_NAME_CANCELDIRECTDEBIT);
+    $batchID = $this->createBatch(BatchHandler::BATCH_TYPE_PAYMENTS);
+    $contributionID = $this->addInstalmentToBatch($this->createRecurringContribution($mandateID), $mandateID, $batchID);
+
+    $this->assertSame('0C', $this->getCodeInTheFile($batchID, $contributionID));
+  }
+
+  public function testCancelledMandateIsOfferedForACancellationsBatch(): void {
+    $mandateID = $this->createMandate();
+    $activeMandateID = $this->createMandate();
+    $this->cancelPlan($this->createRecurringContribution($mandateID));
+
+    $ddCodes = CRM_Core_OptionGroup::values('direct_debit_codes', FALSE, FALSE, FALSE, NULL, 'name');
+    $available = (new CRM_ManualDirectDebit_Batch_Transaction($this->createBatch(BatchHandler::BATCH_TYPE_CANCELLATIONS), [
+      'entityTable' => 'civicrm_value_dd_mandate',
+      'originator_number' => $this->originatorNumber,
+      'dd_code' => array_search(MandateStorageManager::DD_CODE_NAME_CANCELDIRECTDEBIT, $ddCodes),
+    ], [], [], TRUE))->getRows();
+
+    $this->assertArrayHasKey($mandateID, $available);
+    $this->assertArrayNotHasKey($activeMandateID, $available);
+  }
+
+  /**
    * The rule is the same whatever the code was, for example a mandate that
    * was never sent to the bank.
    */
@@ -277,6 +339,48 @@ class CRM_ManualDirectDebit_Hook_MembershipExtras_RecurContributionCancellationT
     }
 
     return $contributionID;
+  }
+
+  /**
+   * Cancels it as Membership Extras does when nothing else uses the mandate.
+   */
+  private function cancelPlan(int $planID): void {
+    $isProcessed = NULL;
+    manualdirectdebit_membershipextras_preRecurContributionCancellation(['id' => $planID, 'is_mandate_shared' => FALSE], TRUE, $isProcessed);
+    CRM_Core_DAO::executeQuery('UPDATE civicrm_contribution_recur SET contribution_status_id = %1 WHERE id = %2', [
+      1 => [(int) CRM_Core_PseudoConstant::getKey('CRM_Contribute_BAO_ContributionRecur', 'contribution_status_id', 'Cancelled'), 'Integer'],
+      2 => [$planID, 'Integer'],
+    ]);
+  }
+
+  private function addInstalmentToBatch(int $planID, int $mandateID, int $batchID, bool $isSubmitted = FALSE): int {
+    $contributionID = $this->createContribution($planID, 'Pending', NULL);
+    (new MandateStorageManager())->assignContributionMandate($contributionID, $mandateID);
+    $this->addToBatch('civicrm_contribution', $contributionID, $batchID, $isSubmitted);
+
+    return $contributionID;
+  }
+
+  private function addToBatch(string $entityTable, int $entityID, int $batchID, bool $isSubmitted): void {
+    CRM_Batch_BAO_EntityBatch::create([
+      'entity_table' => $entityTable,
+      'entity_id' => $entityID,
+      'batch_id' => $batchID,
+    ]);
+    if ($isSubmitted) {
+      civicrm_api3('Batch', 'create', ['id' => $batchID, 'status_id' => 'Submitted']);
+    }
+  }
+
+  /**
+   * Reads the row of an instalment in the file that goes to the bank.
+   */
+  private function getCodeInTheFile(int $batchID, int $contributionID): string {
+    $handler = new BatchHandler($batchID);
+    $getRows = (new ReflectionClass($handler))->getMethod('getDataForSaving');
+    $getRows->setAccessible(TRUE);
+
+    return trim($getRows->invoke($handler)[$contributionID]['transaction_type']);
   }
 
   private function getMandateCodeName(int $mandateID): string {

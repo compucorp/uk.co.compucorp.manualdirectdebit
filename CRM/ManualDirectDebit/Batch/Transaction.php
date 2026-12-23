@@ -1,5 +1,6 @@
 <?php
 use CRM_ManualDirectDebit_Batch_BatchHandler as BatchHandler;
+use CRM_ManualDirectDebit_Common_MandateStorageManager as MandateStorageManager;
 
 /**
  * This class is used to retrieve and display a range of direct debit mandates
@@ -590,7 +591,7 @@ class CRM_ManualDirectDebit_Batch_Transaction {
     $query->join('contact', 'INNER JOIN civicrm_contact ON civicrm_contribution.contact_id = civicrm_contact.id');
     $query->join('contribution_recur', 'INNER JOIN civicrm_contribution_recur ON civicrm_contribution.contribution_recur_id = civicrm_contribution_recur.id');
     $query->join('civicrm_option_group', 'INNER JOIN civicrm_option_group ON civicrm_option_group.name = "direct_debit_codes"');
-    $query->join('civicrm_option_value', 'INNER JOIN civicrm_option_value ON civicrm_option_group.id = civicrm_option_value.option_group_id AND civicrm_option_value.value = ' . self::DD_MANDATE_TABLE . '.dd_code');
+    $query->join('civicrm_option_value', 'INNER JOIN civicrm_option_value ON civicrm_option_group.id = civicrm_option_value.option_group_id AND civicrm_option_value.value = ' . $this->getPaymentCodeSQL());
 
     //select
     $query->select(implode(' , ', $this->returnValues));
@@ -660,6 +661,58 @@ class CRM_ManualDirectDebit_Batch_Transaction {
     $query->where('civicrm_contribution.is_test IS NULL OR civicrm_contribution.is_test = 0');
 
     return $query->toSQL();
+  }
+
+  /**
+   * Returns the SQL for the code of a payment, which the bank acts on.
+   *
+   * It is the code of the mandate. But that is set to 0C when staff cancel the
+   * payment plan, and an instalment already in the batch is still collected.
+   * With 0C the bank would cancel the mandate instead of taking the money, and
+   * the instalment would then be recorded as paid. So it has the code of a
+   * payment: 01 for the first one since the mandate was sent to the bank, and
+   * otherwise 17.
+   *
+   * This is only for a cancelled plan. A mandate that staff set to 0C
+   * themselves, for a plan that is still active, is not changed.
+   *
+   * @return string
+   */
+  private function getPaymentCodeSQL() {
+    $ddCodes = array_flip(CRM_Core_OptionGroup::values('direct_debit_codes', FALSE, FALSE, FALSE, NULL, 'name'));
+    $submittedBatches = "SELECT 1
+      FROM civicrm_entity_batch submitted_item
+      INNER JOIN civicrm_batch submitted_batch ON submitted_batch.id = submitted_item.batch_id AND submitted_batch.status_id = %5";
+
+    return CRM_Core_DAO::composeQuery(
+      'IF(' . self::DD_MANDATE_TABLE . '.dd_code = %1 AND civicrm_contribution_recur.contribution_status_id = %2,
+        IF(
+          EXISTS (' . $submittedBatches . "
+            WHERE submitted_batch.type_id = %6
+              AND submitted_item.entity_table = '" . self::DD_MANDATE_TABLE . "'
+              AND submitted_item.entity_id = " . self::DD_MANDATE_TABLE . '.id
+          )
+          AND NOT EXISTS (' . $submittedBatches . "
+            INNER JOIN civicrm_value_dd_information submitted_payment ON submitted_payment.entity_id = submitted_item.entity_id
+            WHERE submitted_batch.type_id = %7
+              AND submitted_item.entity_table = 'civicrm_contribution'
+              AND submitted_payment.mandate_id = " . self::DD_MANDATE_TABLE . '.id
+          ),
+          %3,
+          %4
+        ),
+        ' . self::DD_MANDATE_TABLE . '.dd_code
+      )',
+      [
+        1 => [$ddCodes[MandateStorageManager::DD_CODE_NAME_CANCELDIRECTDEBIT], 'String'],
+        2 => [(int) CRM_Core_PseudoConstant::getKey('CRM_Contribute_BAO_ContributionRecur', 'contribution_status_id', 'Cancelled'), 'Integer'],
+        3 => [$ddCodes['first_time_payment'], 'String'],
+        4 => [$ddCodes['recurring_contribution'], 'String'],
+        5 => [(int) CRM_Core_PseudoConstant::getKey('CRM_Batch_BAO_Batch', 'status_id', 'Submitted'), 'Integer'],
+        6 => [(int) CRM_Core_PseudoConstant::getKey('CRM_Batch_BAO_Batch', 'type_id', BatchHandler::BATCH_TYPE_INSTRUCTIONS), 'Integer'],
+        7 => [(int) CRM_Core_PseudoConstant::getKey('CRM_Batch_BAO_Batch', 'type_id', BatchHandler::BATCH_TYPE_PAYMENTS), 'Integer'],
+      ]
+    );
   }
 
   private function formatAmount($amount) {
