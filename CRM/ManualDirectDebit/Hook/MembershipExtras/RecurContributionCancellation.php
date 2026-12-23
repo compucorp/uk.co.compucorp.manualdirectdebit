@@ -24,14 +24,23 @@ class CRM_ManualDirectDebit_Hook_MembershipExtras_RecurContributionCancellation 
   private $mandateID;
 
   /**
+   * The recurring contributions that use the mandate.
+   *
+   * @var int[]
+   */
+  private $usedBy = [];
+
+  /**
    * A plan that moved to a payment provider, for example GoCardless, keeps the
    * link to its old mandate. That provider answers for it, not this class.
    */
   public function __construct(array $recurContribution) {
     $this->recurContribution = $recurContribution;
     $mandateID = RecurrMandateRef::getMandateIdForRecurringContribution($recurContribution['id']);
-    if ($mandateID && in_array((int) $recurContribution['id'], $this->getRecurringContributionsUsingTheMandate((int) $mandateID), TRUE)) {
+    $usedBy = $mandateID ? $this->getRecurringContributionsUsingTheMandate((int) $mandateID) : [];
+    if (in_array((int) $recurContribution['id'], $usedBy, TRUE)) {
       $this->mandateID = (int) $mandateID;
+      $this->usedBy = $usedBy;
     }
   }
 
@@ -49,7 +58,7 @@ class CRM_ManualDirectDebit_Hook_MembershipExtras_RecurContributionCancellation 
     $usage['provider'] = 'manual_direct_debit';
     $usage['has_mandate'] = TRUE;
     $usage['has_subscription'] = FALSE;
-    $usage['used_by'] = $this->getRecurringContributionsUsingTheMandate($this->mandateID);
+    $usage['used_by'] = $this->usedBy;
     $usage['submitted'] = $this->getContributionsInAPaymentsBatch();
   }
 
